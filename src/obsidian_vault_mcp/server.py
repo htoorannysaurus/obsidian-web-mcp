@@ -739,8 +739,10 @@ def main():
         from .health import health_routes
         from .oauth import oauth_routes
 
+        from .mcp_usage import instrument
         app = mcp.streamable_http_app()
 
+        instrument(mcp, "notebook")
         # Mount OAuth routes (these are excluded from bearer auth via the middleware)
         for route in [*oauth_routes, *health_routes]:
             app.routes.insert(0, route)
