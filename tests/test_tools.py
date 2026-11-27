@@ -318,3 +318,98 @@ def test_find_and_read_returns_enclosing_section_not_file_head(vault_dir):
     assert "Nothing relevant here." not in file_entry["content"]
     assert "unrelated content" not in file_entry["content"]
     assert file_entry["sections"][0]["heading"] == "Needle Section"
+
+
+def _demote_setup(vault_dir, monkeypatch):
+    """A demoted archive folder and message archive, both newer than a real note."""
+    from obsidian_vault_mcp import config
+
+    monkeypatch.setattr(
+        config,
+        "SEARCH_DEMOTE_GLOBS",
+        ("**/newsletters/**", "**/*-imessage-archive.md"),
+    )
+    archive_dir = vault_dir / "reference" / "newsletters"
+    archive_dir.mkdir(parents=True)
+    (archive_dir / "issue.md").write_text("needle in a newsletter\n")
+    (vault_dir / "kyle-imessage-archive.md").write_text("needle in a text\n")
+    (vault_dir / "real-note.md").write_text("needle in a real note\n")
+
+    now = time.time()
+    os.utime(vault_dir / "real-note.md", (now - 1000, now - 1000))
+    os.utime(archive_dir / "issue.md", (now, now))
+    os.utime(vault_dir / "kyle-imessage-archive.md", (now, now))
+    return archive_dir
+
+
+@pytest.mark.parametrize("force_python_fallback", [False, True])
+def test_search_ranks_demoted_files_after_newer_ones(
+    vault_dir, monkeypatch, force_python_fallback
+):
+    _use_python_fallback(monkeypatch, force_python_fallback)
+    _demote_setup(vault_dir, monkeypatch)
+
+    result = vault_search("needle")
+    assert "error" not in result
+    paths = [item["path"] for item in result["results"]]
+    assert paths[0] == "real-note.md"
+    assert set(paths[1:]) == {
+        "reference/newsletters/issue.md",
+        "kyle-imessage-archive.md",
+    }
+    flags = {item["path"]: item["demoted"] for item in result["results"]}
+    assert flags["real-note.md"] is False
+    assert flags["kyle-imessage-archive.md"] is True
+
+
+@pytest.mark.parametrize("force_python_fallback", [False, True])
+def test_search_scoped_into_demoted_folder_finds_it(
+    vault_dir, monkeypatch, force_python_fallback
+):
+    _use_python_fallback(monkeypatch, force_python_fallback)
+    _demote_setup(vault_dir, monkeypatch)
+
+    result = vault_search("needle", path_prefix="reference/newsletters")
+    assert "error" not in result
+    assert [item["path"] for item in result["results"]] == [
+        "reference/newsletters/issue.md"
+    ]
+
+
+def test_demoted_matches_do_not_use_up_the_raw_limit(vault_dir, monkeypatch):
+    archive_dir = _demote_setup(vault_dir, monkeypatch)
+    for i in range(10):
+        (archive_dir / f"bulk-{i}.md").write_text("needle\n")
+    monkeypatch.setattr("obsidian_vault_mcp.tools.search._RAW_MATCH_LIMIT", 3)
+
+    result = vault_search("needle", max_results=1)
+    assert [item["path"] for item in result["results"]] == ["real-note.md"]
+    assert result["truncated"] is True
+
+
+def test_find_and_read_puts_demoted_files_last(vault_dir, monkeypatch):
+    _demote_setup(vault_dir, monkeypatch)
+
+    result = vault_find_and_read("needle", max_files=1)
+    assert [item["path"] for item in result["files"]] == ["real-note.md"]
+
+
+def test_demote_globs_match_at_any_depth(monkeypatch):
+    from obsidian_vault_mcp import config
+
+    assert config._demote_glob("newsletters/**") == "**/newsletters/**"
+    assert config._demote_glob("/**/x.md") == "**/x.md"
+    monkeypatch.setattr(config, "SEARCH_DEMOTE_GLOBS", ("**/newsletters/**",))
+    assert config.is_demoted("newsletters/a.md")
+    assert config.is_demoted("journal/reference/newsletters/2026/a.md")
+    assert not config.is_demoted("journal/newsletters-plan.md")
+
+
+def test_search_still_finds_text_only_in_demoted_files(vault_dir, monkeypatch):
+    _demote_setup(vault_dir, monkeypatch)
+    (vault_dir / "kyle-imessage-archive.md").write_text("only-here phrase\n")
+
+    result = vault_search("only-here")
+    assert [(item["path"], item["demoted"]) for item in result["results"]] == [
+        ("kyle-imessage-archive.md", True)
+    ]

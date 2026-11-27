@@ -31,18 +31,30 @@ def _search_ripgrep(
     per_file_cap: int,
     raw_limit: int,
     regex: bool,
+    include_globs: tuple[str, ...] = (),
+    exclude_globs: tuple[str, ...] = (),
+    keep=None,
 ) -> list[dict]:
     """Search using ripgrep for performance.
 
+    include_globs replaces the file_pattern glob (ripgrep ORs whitelist globs,
+    so file_pattern is then checked per file instead); exclude_globs are added
+    as negations. keep, if given, is a final filter on the vault-relative path.
+
     Raises ValueError if regex=True and the query is not a valid regex.
     """
+    import fnmatch
+
     cmd = [
         "rg",
         "--json",
         f"--max-count={per_file_cap}",
-        f"--glob={file_pattern}",
         "-i",
     ]
+    if include_globs:
+        cmd.extend(f"--glob={glob}" for glob in include_globs)
+    else:
+        cmd.append(f"--glob={file_pattern}")
     if not regex:
         cmd.append("-F")
 
@@ -53,6 +65,7 @@ def _search_ripgrep(
     if search_path.resolve() == config.VAULT_PATH.resolve():
         for excluded in config.EXCLUDED_ROOT_DIRS:
             cmd.append(f"--glob=!/{excluded}/**")
+    cmd.extend(f"--glob=!{glob}" for glob in exclude_globs)
     cmd.extend(["--", query, str(search_path)])
 
     try:
@@ -87,6 +100,10 @@ def _search_ripgrep(
             if config.is_excluded_parts(relative.parts):
                 continue
             rel_path = str(relative)
+            if include_globs and not fnmatch.fnmatch(relative.name, file_pattern):
+                continue
+            if keep is not None and not keep(rel_path):
+                continue
 
             matches.append(
                 {
@@ -117,8 +134,14 @@ def _search_python(
     per_file_cap: int,
     raw_limit: int,
     regex: bool,
+    include_globs: tuple[str, ...] = (),
+    exclude_globs: tuple[str, ...] = (),
+    keep=None,
 ) -> list[dict]:
     """Fallback Python-based search.
+
+    The glob arguments exist for signature parity with ripgrep; demotion is
+    applied here through keep alone.
 
     Raises ValueError if regex=True and the query is not a valid regex.
     """
@@ -156,6 +179,8 @@ def _search_python(
         try:
             rel_path = str(file_path.relative_to(config.VAULT_PATH))
         except ValueError:
+            continue
+        if keep is not None and not keep(rel_path):
             continue
 
         file_matches = 0
@@ -267,38 +292,38 @@ def vault_search(
         if not search_path.is_dir():
             return {"error": f"Search path is not a directory: {path_prefix}"}
 
-        if shutil.which("rg"):
-            raw_matches = _search_ripgrep(
+        backend = _search_ripgrep if shutil.which("rg") else _search_python
+
+        def _scan(**demotion) -> list[dict]:
+            return backend(
                 query,
                 search_path,
                 file_pattern,
                 _PER_FILE_MATCH_CAP,
                 _RAW_MATCH_LIMIT,
                 regex,
-            )
-        else:
-            raw_matches = _search_python(
-                query,
-                search_path,
-                file_pattern,
-                _PER_FILE_MATCH_CAP,
-                _RAW_MATCH_LIMIT,
-                regex,
+                **demotion,
             )
 
-        _attach_context(raw_matches, context_lines)
+        # Bulk material is scanned separately so it can neither use up the raw
+        # match limit nor outrank anything else; it fills remaining slots only.
+        demote_globs = config.SEARCH_DEMOTE_GLOBS
+        if demote_globs:
+            primary_matches = _scan(
+                exclude_globs=demote_globs,
+                keep=lambda path: not config.is_demoted(path),
+            )
+            demoted_matches = _scan(include_globs=demote_globs, keep=config.is_demoted)
+        else:
+            primary_matches, demoted_matches = _scan(), []
+        raw_matches = primary_matches + demoted_matches
 
         # Group matches by file, preserving each file's match order (already
-        # capped upstream to _PER_FILE_MATCH_CAP).
+        # capped upstream to _PER_FILE_MATCH_CAP). Context is read later, only
+        # for the matches that are returned.
         grouped: dict[str, list[dict]] = {}
         for match in raw_matches:
-            grouped.setdefault(match["path"], []).append(
-                {
-                    "line_number": match["line_number"],
-                    "heading": match.get("heading"),
-                    "match_context": match["match_context"],
-                }
-            )
+            grouped.setdefault(match["path"], []).append(match)
 
         def _mtime(path: str) -> float:
             try:
@@ -306,12 +331,21 @@ def vault_search(
             except OSError:
                 return 0.0
 
-        # Newest-modified files first.
-        ordered_paths = sorted(grouped.keys(), key=_mtime, reverse=True)
+        # Newest-modified files first, with every demoted file after the rest.
+        demoted_paths = {match["path"] for match in demoted_matches}
+        ordered_paths = sorted(
+            grouped.keys(),
+            key=lambda path: (path not in demoted_paths, _mtime(path)),
+            reverse=True,
+        )
 
         results: list[dict] = []
+        line_cache: dict[str, list[str]] = {}
         total_matches = 0
-        truncated = len(raw_matches) >= _RAW_MATCH_LIMIT
+        truncated = (
+            len(primary_matches) >= _RAW_MATCH_LIMIT
+            or len(demoted_matches) >= _RAW_MATCH_LIMIT
+        )
         for path in ordered_paths:
             if total_matches >= max_results:
                 truncated = True
@@ -322,6 +356,15 @@ def vault_search(
             included = file_matches[:remaining]
             if len(included) < len(file_matches):
                 truncated = True
+            _attach_context(included, context_lines, line_cache)
+            included = [
+                {
+                    "line_number": match["line_number"],
+                    "heading": match.get("heading"),
+                    "match_context": match["match_context"],
+                }
+                for match in included
+            ]
 
             full_path = config.VAULT_PATH / path
             try:
@@ -341,6 +384,7 @@ def vault_search(
                     "path": path,
                     "modified": modified,
                     "frontmatter_excerpt": frontmatter_excerpt,
+                    "demoted": path in demoted_paths,
                     "matches": included,
                 }
             )

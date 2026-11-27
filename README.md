@@ -113,6 +113,7 @@ All configuration is via environment variables:
 | `VAULT_BOOTSTRAP_FILE` | No | (none) | Vault-relative Markdown guide returned by `vault_bootstrap`; may name one exact file inside an otherwise excluded folder |
 | `VAULT_MCP_TOKEN` | Yes | (none) | 256-bit bearer token for authenticating MCP requests |
 | `VAULT_MCP_PORT` | No | `8420` | Port the HTTP server listens on |
+| `SEARCH_DEMOTE_GLOBS` | No | (none) | Comma-separated globs (vault-relative, matched at any depth) for bulk material such as transcripts, newsletters or message archives. Matching files stay searchable but rank after every other file, and are flagged `demoted` in search results |
 | `VAULT_OAUTH_CLIENT_ID` | No | `vault-mcp-client` | OAuth 2.0 client ID for Claude integration |
 | `VAULT_OAUTH_CLIENT_SECRET` | Yes | (none) | OAuth 2.0 client secret for Claude integration |
 | `OAUTH_TOKEN_TTL` | No | `86400` | Lifetime in seconds for newly issued OAuth access tokens |

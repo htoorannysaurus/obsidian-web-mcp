@@ -77,6 +77,33 @@ def is_excluded_parts(parts) -> bool:
         return True
     return parts[0] in EXCLUDED_ROOT_DIRS
 
+# Search demotion via SEARCH_DEMOTE_GLOBS env var: comma-separated globs for bulk
+# material (transcripts, newsletters, message archives, chat exports) that stays
+# searchable but ranks below every other file. Globs match vault-relative paths
+# at any depth; a glob without a leading "**/" gets one, so "x/**" means
+# "**/x/**". Example: SEARCH_DEMOTE_GLOBS="**/newsletters/**,**/*-imessage-archive.md"
+def _demote_glob(raw: str) -> str:
+    glob = raw.strip().lstrip("/")
+    return glob if glob.startswith("**/") else f"**/{glob}"
+
+
+SEARCH_DEMOTE_GLOBS = tuple(
+    _demote_glob(g)
+    for g in os.environ.get("SEARCH_DEMOTE_GLOBS", "").split(",")
+    if g.strip().strip("/")
+)
+
+
+def is_demoted(rel_path: str) -> bool:
+    """Return True if a vault-relative path matches SEARCH_DEMOTE_GLOBS."""
+    import fnmatch
+
+    # fnmatch's "*" spans "/", so "**/x/**" behaves as "*/x/*"; prefixing "/"
+    # lets it match a folder at the vault root too.
+    anchored = "/" + rel_path.lstrip("/")
+    return any(fnmatch.fnmatchcase(anchored, glob) for glob in SEARCH_DEMOTE_GLOBS)
+
+
 # Frontmatter index refresh interval (seconds)
 FRONTMATTER_INDEX_DEBOUNCE = 5.0
 

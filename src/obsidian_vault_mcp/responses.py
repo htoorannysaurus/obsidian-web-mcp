@@ -149,6 +149,7 @@ class SearchFileResult(ToolResult):
     path: str
     modified: str | None = None
     frontmatter_excerpt: dict[str, Any] | None = None
+    demoted: bool = False
     matches: list[SearchMatch]
 
 
