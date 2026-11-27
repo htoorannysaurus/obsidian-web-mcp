@@ -25,14 +25,14 @@ def test_tools_advertise_structured_output():
 def test_server_advertises_package_version():
     options = mcp._mcp_server.create_initialization_options()
     assert options.server_name == "Notebook"
-    assert options.server_version == "1.2.0"
+    assert options.server_version == "1.3.0"
     assert "Call vault_bootstrap before using any other Notebook tool" in options.instructions
 
 
 def test_vault_info_exposes_version_to_models():
     result = vault_info()
     assert result["connector"] == "Notebook"
-    assert result["version"] == "1.2.0"
+    assert result["version"] == "1.3.0"
     assert "revision-protected writes" in result["capabilities"]
     assert "session-enforced agent bootstrap guidance" in result["capabilities"]
 
@@ -58,7 +58,7 @@ def test_tool_schemas_include_usage_hints_and_enums():
 def test_health_endpoint_returns_index_status():
     response = TestClient(Starlette(routes=health_routes)).get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "version": "1.2.0"}
+    assert response.json() == {"status": "ok", "version": "1.3.0"}
 
 
 @pytest.mark.asyncio

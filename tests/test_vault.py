@@ -143,3 +143,40 @@ def test_move_file(vault_dir):
     assert not (vault_dir / "source.md").exists()
     assert (vault_dir / "destination.md").exists()
     assert (vault_dir / "destination.md").read_text() == "Move me."
+
+
+def test_excluded_root_dirs_hide_only_top_level(vault_dir, monkeypatch):
+    """Root-anchored exclusions hide a top-level folder but not the same name deeper."""
+    import obsidian_vault_mcp.config as config
+    from obsidian_vault_mcp import vault
+
+    # Top-level scripts/ (machine dir) and a legitimate nested scripts/ inside notes.
+    (vault_dir / "scripts").mkdir()
+    (vault_dir / "scripts" / "tool.py").write_text("print('machine')\n")
+    nested = vault_dir / "subfolder" / "scripts"
+    nested.mkdir()
+    (nested / "note.md").write_text("Nested scripts note.\n")
+
+    monkeypatch.setattr(config, "EXCLUDED_ROOT_DIRS", {"scripts"})
+
+    listed = {entry["path"] for entry in vault.list_directory("", depth=3)}
+    assert "scripts" not in listed
+    assert "scripts/tool.py" not in listed
+    assert "subfolder/scripts" in listed
+    assert "subfolder/scripts/note.md" in listed
+
+    # Direct access to the excluded root is refused...
+    with pytest.raises(ValueError, match="EXCLUDED_ROOT_DIRS"):
+        vault.resolve_vault_path("scripts/tool.py")
+
+    # ...while the nested path of the same name still resolves.
+    assert vault.resolve_vault_path("subfolder/scripts/note.md").is_file()
+
+
+def test_is_excluded_parts_rules():
+    """The shared helper applies dot, at-depth, and root-anchored rules."""
+    import obsidian_vault_mcp.config as config
+
+    assert config.is_excluded_parts(()) is False
+    assert config.is_excluded_parts((".git", "config")) is True
+    assert config.is_excluded_parts(("notes", "ok.md")) is False

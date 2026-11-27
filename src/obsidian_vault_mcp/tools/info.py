@@ -12,7 +12,7 @@ from ..vault import content_revision, metadata_from_stat
 DEFAULT_NEXT_CALLS = [
     {
         "tool": "vault_recent",
-        "arguments": {"path_prefix": "daily-logs", "limit": 3},
+        "arguments": {"path_prefix": config.VAULT_DAILY_LOG_PREFIX, "limit": 3},
         "purpose": "Find the latest daily context before responding about current events.",
     },
     {
@@ -30,6 +30,8 @@ DEFAULT_NEXT_CALLS = [
 EXCLUSION_RULES = [
     "Any file or directory whose name begins with '.' is hidden.",
     "Symlinks are never exposed or followed.",
+    "Names in excluded_path_components are hidden at every depth.",
+    "Names in excluded_root_directories are hidden only as top-level vault folders; the same name deeper in the tree stays visible.",
 ]
 
 
@@ -37,6 +39,7 @@ def _exclusion_details() -> dict:
     """Describe the same path boundaries enforced by vault operations."""
     return {
         "excluded_path_components": sorted(config.EXCLUDED_DIRS),
+        "excluded_root_directories": sorted(config.EXCLUDED_ROOT_DIRS),
         "exclusion_rules": EXCLUSION_RULES,
         "bootstrap_path_exception": config.VAULT_BOOTSTRAP_FILE or None,
     }

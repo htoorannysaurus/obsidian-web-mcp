@@ -32,6 +32,11 @@ def resolve_vault_path(relative_path: str) -> Path:
                 f"Path component '{part}' is in EXCLUDED_DIRS and cannot be accessed"
             )
 
+    if parts and parts[0] in config.EXCLUDED_ROOT_DIRS:
+        raise ValueError(
+            f"Top-level directory '{parts[0]}' is in EXCLUDED_ROOT_DIRS and cannot be accessed"
+        )
+
     resolved = (config.VAULT_PATH / relative_path).resolve()
     vault_root = config.VAULT_PATH.resolve()
 
@@ -228,6 +233,13 @@ def list_directory(
         for entry in entries:
             # Skip excluded directories at every level
             if entry.name.startswith(".") or entry.name in config.EXCLUDED_DIRS:
+                continue
+
+            # Skip root-anchored exclusions (top-level vault folders only)
+            try:
+                if entry.relative_to(vault_root).parts[0] in config.EXCLUDED_ROOT_DIRS:
+                    continue
+            except ValueError:
                 continue
 
             # Never expose or recurse through symlinks. A symlink inside the

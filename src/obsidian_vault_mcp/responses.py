@@ -85,7 +85,7 @@ class VaultInfoResult(ToolResult):
 class VaultReadResult(ToolResult):
     path: str
     metadata: FileMetadata
-    frontmatter: dict[str, Any] | None
+    frontmatter: dict[str, Any] | None = None
     content: str | None = None
     line_start: int | None = None
     line_end: int | None = None
@@ -141,14 +141,14 @@ class VaultBatchFrontmatterResult(ToolResult):
 
 class SearchMatch(ToolResult):
     line_number: int
-    heading: str | None
+    heading: str | None = None
     match_context: str
 
 
 class SearchFileResult(ToolResult):
     path: str
-    modified: str | None
-    frontmatter_excerpt: dict[str, Any] | None
+    modified: str | None = None
+    frontmatter_excerpt: dict[str, Any] | None = None
     matches: list[SearchMatch]
 
 
@@ -173,14 +173,14 @@ class VaultFrontmatterSearchResult(ToolResult):
 
 
 class SectionResult(ToolResult):
-    heading: str | None
+    heading: str | None = None
     start_line: int
 
 
 class FoundFileResult(ToolResult):
     path: str
-    modified: str | None
-    frontmatter: dict[str, Any] | None
+    modified: str | None = None
+    frontmatter: dict[str, Any] | None = None
     sections: list[SectionResult]
     content: str
     truncated: bool
@@ -210,7 +210,7 @@ class VaultListResult(ToolResult):
 class RecentFileResult(ToolResult):
     path: str
     metadata: FileMetadata
-    frontmatter: dict[str, Any] | None
+    frontmatter: dict[str, Any] | None = None
 
 
 class VaultRecentResult(ToolResult):

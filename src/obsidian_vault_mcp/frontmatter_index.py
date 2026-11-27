@@ -123,9 +123,7 @@ class FrontmatterIndex:
             relative = path.resolve().relative_to(root)
         except ValueError:
             return True
-        return any(part.startswith(".") for part in relative.parts) or bool(
-            config.EXCLUDED_DIRS & set(relative.parts)
-        )
+        return config.is_excluded_parts(relative.parts)
 
     def _parse_frontmatter(self, path: Path) -> dict | None:
         """Parse YAML frontmatter from a markdown file. Returns None on failure."""

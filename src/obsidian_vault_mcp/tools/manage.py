@@ -99,6 +99,9 @@ def vault_recent(
                 for name in dirnames
                 if not name.startswith(".")
                 and name not in config.EXCLUDED_DIRS
+                and not config.is_excluded_parts(
+                    (current / name).relative_to(vault_root).parts
+                )
                 and not (current / name).is_symlink()
             ]
             for filename in filenames:

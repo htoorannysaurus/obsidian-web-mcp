@@ -54,7 +54,10 @@ def test_vault_bootstrap_returns_configured_guide(vault_dir, monkeypatch):
     assert result["exclusion_rules"] == [
         "Any file or directory whose name begins with '.' is hidden.",
         "Symlinks are never exposed or followed.",
+        "Names in excluded_path_components are hidden at every depth.",
+        "Names in excluded_root_directories are hidden only as top-level vault folders; the same name deeper in the tree stays visible.",
     ]
+    assert result["excluded_root_directories"] == []
     assert result["bootstrap_path_exception"] == "system/agent-guide.md"
     assert result["recommended_next_calls"][0]["tool"] == "vault_recent"
 

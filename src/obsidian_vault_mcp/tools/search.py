@@ -48,6 +48,11 @@ def _search_ripgrep(
 
     for excluded in config.EXCLUDED_DIRS:
         cmd.append(f"--glob=!**/{excluded}/**")
+    # Root-anchored exclusions only apply when scanning from the vault root;
+    # results are post-filtered below regardless, so this is a speed hint.
+    if search_path.resolve() == config.VAULT_PATH.resolve():
+        for excluded in config.EXCLUDED_ROOT_DIRS:
+            cmd.append(f"--glob=!/{excluded}/**")
     cmd.extend(["--", query, str(search_path)])
 
     try:
@@ -76,9 +81,12 @@ def _search_ripgrep(
             match_data = data["data"]
             file_path = match_data["path"]["text"]
             try:
-                rel_path = str(Path(file_path).relative_to(config.VAULT_PATH))
+                relative = Path(file_path).relative_to(config.VAULT_PATH)
             except ValueError:
                 continue
+            if config.is_excluded_parts(relative.parts):
+                continue
+            rel_path = str(relative)
 
             matches.append(
                 {
@@ -134,10 +142,7 @@ def _search_python(
             relative_parts = file_path.relative_to(config.VAULT_PATH).parts
         except ValueError:
             continue
-        if any(
-            part.startswith(".") or part in config.EXCLUDED_DIRS
-            for part in relative_parts
-        ):
+        if config.is_excluded_parts(relative_parts):
             continue
 
         if not fnmatch.fnmatch(file_path.name, file_pattern):

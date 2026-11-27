@@ -7,7 +7,19 @@ VAULT_PATH = Path(
 )
 VAULT_MCP_TOKEN = os.environ.get("VAULT_MCP_TOKEN", "")
 VAULT_MCP_PORT = int(os.environ.get("VAULT_MCP_PORT", "8420"))
+# Extra Host header patterns to accept besides localhost and the public domain,
+# e.g. a Tailscale serve name: ALLOWED_HOSTS_EXTRA="myhost.tailnet.ts.net:*"
+ALLOWED_HOSTS_EXTRA = [
+    host.strip()
+    for host in os.environ.get("ALLOWED_HOSTS_EXTRA", "").split(",")
+    if host.strip()
+]
 VAULT_BOOTSTRAP_FILE = os.environ.get("VAULT_BOOTSTRAP_FILE", "").strip()
+# Vault-relative folder holding the chronological daily journal. Surfaced in the
+# connector's suggested first calls, so it must match the deployment's layout.
+VAULT_DAILY_LOG_PREFIX = os.environ.get(
+    "VAULT_DAILY_LOG_PREFIX", "daily-logs"
+).strip().strip("/")
 
 # OAuth 2.0 client credentials (for Claude app integration)
 VAULT_OAUTH_CLIENT_ID = os.environ.get("VAULT_OAUTH_CLIENT_ID", "vault-mcp-client")
@@ -36,6 +48,34 @@ _EXTRA_EXCLUDED_DIRS = {
     d.strip() for d in os.environ.get("EXCLUDED_DIRS_EXTRA", "").split(",") if d.strip()
 }
 EXCLUDED_DIRS = _BUILTIN_EXCLUDED_DIRS | _EXTRA_EXCLUDED_DIRS
+
+# Root-anchored exclusions via EXCLUDED_ROOT_DIRS env var. Unlike EXCLUDED_DIRS,
+# which hides a name at every depth, these hide only a top-level folder of the
+# vault. Use this when the vault root holds machine directories whose names also
+# occur legitimately deeper in the tree (e.g. "scripts", "tasks", "memory").
+# Example: EXCLUDED_ROOT_DIRS="tasks,memory,scripts"
+EXCLUDED_ROOT_DIRS = {
+    d.strip().strip("/")
+    for d in os.environ.get("EXCLUDED_ROOT_DIRS", "").split(",")
+    if d.strip().strip("/")
+}
+
+
+def is_excluded_parts(parts) -> bool:
+    """Return True if a vault-relative path tuple is hidden.
+
+    Applies the dot-prefix rule, the at-any-depth EXCLUDED_DIRS names, and the
+    root-anchored EXCLUDED_ROOT_DIRS. Callers that need distinct error messages
+    per rule check the individual sets instead.
+    """
+    parts = tuple(parts)
+    if not parts:
+        return False
+    if any(part.startswith(".") for part in parts):
+        return True
+    if EXCLUDED_DIRS & set(parts):
+        return True
+    return parts[0] in EXCLUDED_ROOT_DIRS
 
 # Frontmatter index refresh interval (seconds)
 FRONTMATTER_INDEX_DEBOUNCE = 5.0

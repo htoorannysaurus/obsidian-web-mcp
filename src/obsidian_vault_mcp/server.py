@@ -17,7 +17,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult
 from pydantic import Field
 
-from .config import VAULT_MCP_PORT, VAULT_MCP_TOKEN, VAULT_PATH
+from .config import ALLOWED_HOSTS_EXTRA, VAULT_MCP_PORT, VAULT_MCP_TOKEN, VAULT_PATH
 from .errors import tool_failure_result
 from .models import (
     FrontmatterUpdate,
@@ -251,6 +251,7 @@ mcp = FastMCP(
             "localhost:*",
             "[::1]:*",
             "vault-mcp.joehtoo.dev",
+            *ALLOWED_HOSTS_EXTRA,
         ],
     ),
 )
@@ -737,12 +738,15 @@ def main():
     try:
         from .auth import BearerAuthMiddleware
         from .health import health_routes
-        from .oauth import oauth_routes
-
         from .mcp_usage import instrument
-        app = mcp.streamable_http_app()
+        from .oauth import oauth_routes
+        from .session_reaper import SessionReaper
 
         instrument(mcp, "notebook")
+        app = mcp.streamable_http_app()
+        # Clients never close their sessions; end idle ones to free memory.
+        SessionReaper(mcp.session_manager).install(app)
+
         # Mount OAuth routes (these are excluded from bearer auth via the middleware)
         for route in [*oauth_routes, *health_routes]:
             app.routes.insert(0, route)
