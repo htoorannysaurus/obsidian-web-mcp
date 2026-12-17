@@ -22,6 +22,17 @@ def test_tools_advertise_structured_output():
     assert read_schema["$defs"]["VaultReadResult"]["properties"]["path"]["type"] == "string"
 
 
+def test_write_tool_annotations():
+    def hints(name):
+        a = mcp._tool_manager.get_tool(name).annotations
+        return (a.readOnlyHint, a.destructiveHint, a.idempotentHint)
+
+    # Insert only adds text, so clients can auto-approve it; repeats duplicate it.
+    assert hints("vault_insert") == (False, False, False)
+    for name in ("vault_write", "vault_edit", "vault_delete", "vault_move"):
+        assert hints(name) == (False, True, False)
+
+
 def test_server_advertises_package_version():
     options = mcp._mcp_server.create_initialization_options()
     assert options.server_name == "Notebook"

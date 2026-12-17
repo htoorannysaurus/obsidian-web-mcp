@@ -437,7 +437,7 @@ def vault_edit(
     description="Append, prepend, or insert content immediately after an exact Markdown heading. Supports revision checks to prevent stale writes.",
     annotations={
         "readOnlyHint": False,
-        "destructiveHint": True,
+        "destructiveHint": False,
         "idempotentHint": False,
         "openWorldHint": False,
     },
